@@ -7,9 +7,12 @@ from pydantic import BaseModel
 from typing import List
 from feature_extractor import ekstrak_fitur_100hz
 
+# =========================================================
+# SETUP FASTAPI
+# =========================================================
 app = FastAPI(title="BP Prediction API", version="1.0.0")
 
-app.add_middleware( 
+app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=True,
@@ -17,11 +20,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-   print("🔄 Loading model ML...")
-   BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-   model_sbp = joblib.load(os.path.join(BASE_DIR, "model_sbp_praktis.pkl"))
-   model_dbp = joblib.load(os.path.join(BASE_DIR, "model_dbp_praktis.pkl"))
-   print("✅ Model berhasil dimuat")
+# =========================================================
+# LOAD MODEL (DIPINDAHKAN KE FUNGSI AGAR AMAN DI VERCEL)
+# =========================================================
+def get_models():
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    model_sbp = joblib.load(os.path.join(BASE_DIR, "model_sbp_praktis.pkl"))
+    model_dbp = joblib.load(os.path.join(BASE_DIR, "model_dbp_praktis.pkl"))
+    return model_sbp, model_dbp
+
+# Load model sekali saat startup
+model_sbp, model_dbp = get_models()
 
 EXPECTED_COLUMNS = [
     'rata2_sinyal', 'std_sinyal', 'skewness', 'kurtosis',
@@ -31,6 +40,9 @@ EXPECTED_COLUMNS = [
     'Sex', 'Usia', 'Heart_Rate'
 ]
 
+# =========================================================
+# REQUEST/RESPONSE MODELS
+# =========================================================
 class PredictRequest(BaseModel):
     raw_ppg: List[float]
     age: int
@@ -42,6 +54,9 @@ class PredictResponse(BaseModel):
     dbp: int
     hr: int
 
+# =========================================================
+# ENDPOINTS
+# =========================================================
 @app.get("/")
 def root():
     return {"status": "ok", "message": "BP Prediction API is running"}
@@ -50,19 +65,20 @@ def root():
 def predict_bp(request: PredictRequest):
     try:
         if len(request.raw_ppg) != 1000:
-            raise HTTPException(status_code=400, detail="raw_ppg harus berisi 1000 sampel")
+            raise HTTPException(status_code=400, detail="raw_ppg harus 1000 sampel")
         
         sinyal = np.array(request.raw_ppg)
         fitur_dict = ekstrak_fitur_100hz(sinyal, fs=100)
+        
         fitur_dict['Usia'] = request.age
         fitur_dict['Sex'] = request.sex
         fitur_dict['Heart_Rate'] = request.hr
-
+        
         X_input = np.array([[fitur_dict[col] for col in EXPECTED_COLUMNS]])
-
+        
         sbp_pred = model_sbp.predict(X_input)[0]
         dbp_pred = model_dbp.predict(X_input)[0]
-
+        
         return PredictResponse(
             sbp=int(round(sbp_pred)),
             dbp=int(round(dbp_pred)),
@@ -70,3 +86,6 @@ def predict_bp(request: PredictRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# Alias untuk Vercel (jaga-jaga)
+handler = app
