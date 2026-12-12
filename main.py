@@ -17,10 +17,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-print("🔄 Loading model ML...")
-model_sbp = joblib.load("model_sbp_praktis.pkl")
-model_dbp = joblib.load("model_dbp_praktis.pkl")
-print("✅ Model berhasil dimuat")
+   print("🔄 Loading model ML...")
+   BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+   model_sbp = joblib.load(os.path.join(BASE_DIR, "model_sbp_praktis.pkl"))
+   model_dbp = joblib.load(os.path.join(BASE_DIR, "model_dbp_praktis.pkl"))
+   print("✅ Model berhasil dimuat")
 
 EXPECTED_COLUMNS = [
     'rata2_sinyal', 'std_sinyal', 'skewness', 'kurtosis',
